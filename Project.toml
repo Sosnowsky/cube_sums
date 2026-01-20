@@ -1,0 +1,12 @@
+name = "cube_sums"
+uuid = "d49f91e5-a081-4def-a281-4975fc5c1ac1"
+authors = ["Sosnowsky <jlo044@uit.no>"]
+version = "0.1.0"
+
+[deps]
+Profile = "9abbd945-dff8-562f-b5e8-e1ebf5ef1b79"
+ProfileView = "c46f51b8-102a-5cf2-8d2c-8597cb0e0da7"
+
+[compat]
+Profile = "1.11.0"
+ProfileView = "1.10.2"
