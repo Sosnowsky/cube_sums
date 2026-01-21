@@ -60,12 +60,14 @@ function is_it_fillable(occupancy_matrix::Array{T, 3}, available_pieces::Vector{
     # Check if the current occupancy matrix can still be filled
     # Placeholder implementation: always return true for now
     next_position = find_lowest_available_position(occupancy_matrix)
+    global counter
     if next_position === nothing
         return true  # No available position left
     end
 
     for i in eachindex(available_pieces)
-        if available_pieces[i].count > 0
+        count = available_pieces[i].count
+        if count > 0
             available_pieces[i].count -= 1
             piece = available_pieces[i].piece
             for rotation in [(1, 2, 3), (1, 3, 2), (2, 1, 3), (2, 3, 1), (3, 1, 2), (3, 2, 1)]
@@ -90,12 +92,18 @@ function is_it_fillable(occupancy_matrix::Array{T, 3}, available_pieces::Vector{
             available_pieces[i].count += 1
         end
     end
+    counter += 1
+    if counter % (1000 * 1000) === 0
+        println(counter)
+    end
     return false
 end
 
 
 placed_pieces::Vector{PlacedPiece} = []
+
 i=0
+counter = 0
 include("space_physics_cube.jl")
 
 function total_volume(pieces::Vector{PieceWithCount})
@@ -104,7 +112,14 @@ end
 
 println("Total volume of available pieces: ", total_volume(available_pieces))
 
-occupancy_matrix = zeros(7, 6, 6)
+occupancy_matrix = zeros(7, 7, 7)
+
+# Force a 1x1x1 piece at 4,4,4
+
+#occupancy_matrix[4, 4, 4] = 5
+#available_pieces[5].count -= 1
+#push!(placed_pieces, PlacedPiece(available_pieces[5].piece, (4, 4, 4), (1, 2, 3)))
+
 if is_it_fillable(occupancy_matrix, available_pieces, placed_pieces)
     println("The cube can be completely filled with the given pieces.")
     println(occupancy_matrix)
@@ -112,6 +127,8 @@ if is_it_fillable(occupancy_matrix, available_pieces, placed_pieces)
         println("Placed piece ID ", placed_piece.piece.id, " at position ", placed_piece.position, " with rotation ", placed_piece.rotation)
     end 
 end
+
+println("Counter ", counter)
 
 
 
