@@ -7,6 +7,11 @@ struct Piece
     id::Int
 end
 
+mutable struct PieceWithCount
+    piece::Piece
+    count::Int
+end
+
 struct PlacedPiece 
     piece::Piece
     position::Tuple{Int, Int, Int} # By convention, the minimum x, y, z coordinates of the piece
@@ -51,7 +56,7 @@ function find_lowest_available_position(occupancy_matrix::Array{T, 3}) where T
     return nothing  # Return `nothing` if no available position is found
 end
 
-function is_it_fillable(occupancy_matrix::Array{T, 3}, available_pieces::Vector{Piece}, placed_pieces::Vector{PlacedPiece}) where T
+function is_it_fillable(occupancy_matrix::Array{T, 3}, available_pieces::Vector{PieceWithCount}, placed_pieces::Vector{PlacedPiece}) where T
     # Check if the current occupancy matrix can still be filled
     # Placeholder implementation: always return true for now
     next_position = find_lowest_available_position(occupancy_matrix)
@@ -60,27 +65,30 @@ function is_it_fillable(occupancy_matrix::Array{T, 3}, available_pieces::Vector{
     end
 
     for i in eachindex(available_pieces)
-        piece = popat!(available_pieces, i)
-        for rotation in [(1, 2, 3), (1, 3, 2), (2, 1, 3), (2, 3, 1), (3, 1, 2), (3, 2, 1)]
-            if place_piece!(occupancy_matrix, piece, next_position, rotation)
-                push!(placed_pieces, PlacedPiece(piece, next_position, rotation))
-                if is_it_fillable(occupancy_matrix, available_pieces, placed_pieces)
-                    return true
+        if available_pieces[i].count > 0
+            available_pieces[i].count -= 1
+            piece = available_pieces[i].piece
+            for rotation in [(1, 2, 3), (1, 3, 2), (2, 1, 3), (2, 3, 1), (3, 1, 2), (3, 2, 1)]
+                if place_piece!(occupancy_matrix, piece, next_position, rotation)
+                    push!(placed_pieces, PlacedPiece(piece, next_position, rotation))
+                    if is_it_fillable(occupancy_matrix, available_pieces, placed_pieces)
+                        return true
+                    end
+                    # Backtrack
+                    pop!(placed_pieces)
+                    x, y, z = next_position
+                    sx, sy, sz = rotation
+                    piece_dims = (piece.x, piece.y, piece.z)
+                    permuted_dims = (piece_dims[sx], piece_dims[sy], piece_dims[sz])
+                    range_x = x:(x + permuted_dims[1] - 1)
+                    range_y = y:(y + permuted_dims[2] - 1)
+                    range_z = z:(z + permuted_dims[3] - 1)
+                    occupancy_matrix[range_x, range_y, range_z] .= 0
                 end
-                # Backtrack
-                pop!(placed_pieces)
-                x, y, z = next_position
-                sx, sy, sz = rotation
-                piece_dims = (piece.x, piece.y, piece.z)
-                permuted_dims = (piece_dims[sx], piece_dims[sy], piece_dims[sz])
-                range_x = x:(x + permuted_dims[1] - 1)
-                range_y = y:(y + permuted_dims[2] - 1)
-                range_z = z:(z + permuted_dims[3] - 1)
-                occupancy_matrix[range_x, range_y, range_z] .= 0
             end
+            # Reinsert the piece for backtracking
+            available_pieces[i].count += 1
         end
-        # Reinsert the piece for backtracking
-        push!(available_pieces, piece)
     end
     return false
 end
@@ -90,13 +98,13 @@ placed_pieces::Vector{PlacedPiece} = []
 i=0
 include("space_physics_cube.jl")
 
-function total_volume(pieces::Vector{Piece})
-    return sum(piece -> piece.x * piece.y * piece.z, pieces)
+function total_volume(pieces::Vector{PieceWithCount})
+    return sum(piecewc -> piecewc.piece.x * piecewc.piece.y * piecewc.piece.z * piecewc.count, pieces)
 end
 
 println("Total volume of available pieces: ", total_volume(available_pieces))
 
-occupancy_matrix = zeros(5, 5, 5)
+occupancy_matrix = zeros(7, 6, 6)
 if is_it_fillable(occupancy_matrix, available_pieces, placed_pieces)
     println("The cube can be completely filled with the given pieces.")
     println(occupancy_matrix)
