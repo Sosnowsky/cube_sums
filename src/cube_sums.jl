@@ -13,29 +13,47 @@ struct PlacedPiece
     rotation::Tuple{Int, Int, Int} # A permutation (sx, sy, sz) of (1, 2, 3), indicating a rotation x->sx, y->sy, z->sz
 end
 
+const Cell = UInt16
 
-function place_piece!(occupancy_matrix, piece::Piece, position::Tuple{Int, Int, Int}, rotation::Tuple{Int, Int, Int})   
+function place_piece!(occupancy_matrix::Array{Cell,3}, piece::Piece, position::Tuple{Int, Int, Int}, rotation::Tuple{Int, Int, Int})   
     # Place a piece at the given position with the given rotation. Return true if successful, false if not placeable.
     x, y, z = position
     sx, sy, sz = rotation
-    # Permute the piece dimensions based on rotation
-    piece_dims = (piece.x, piece.y, piece.z)
-    permuted_dims = (piece_dims[sx], piece_dims[sy], piece_dims[sz])
-    # Permute the position ranges based on rotation
-    # Permute the position ranges based on rotation
-    range_x = x:(x + permuted_dims[1] - 1)
-    range_y = y:(y + permuted_dims[2] - 1)
-    range_z = z:(z + permuted_dims[3] - 1)
-    # Check bounds
-    if maximum(range_x) > size(occupancy_matrix, 1) || maximum(range_y) > size(occupancy_matrix, 2) || maximum(range_z) > size(occupancy_matrix, 3)
+    dims = (piece.x, piece.y, piece.z)
+    dx, dy, dz = (dims[sx], dims[sy], dims[sz])
+    nx, ny, nz = size(occupancy_matrix)
+    x2 = x + dx - 1
+    y2 = y + dy - 1
+    z2 = z + dz - 1
+    if x2 > nx || y2 > ny || z2 > nz
         return false
     end
-    is_placeable = all(occupancy_matrix[range_x, range_y, range_z] .== 0)
-    if !is_placeable
-        return false
+    @inbounds begin
+        # Check occupancy without allocating
+        for xi in x:x2, yi in y:y2, zi in z:z2
+            if occupancy_matrix[xi, yi, zi] != Cell(0)
+                return false
+            end
+        end
+        # Fill
+        id = Cell(piece.id)
+        for xi in x:x2, yi in y:y2, zi in z:z2
+            occupancy_matrix[xi, yi, zi] = id
+        end
     end
-    occupancy_matrix[range_x, range_y, range_z] .= piece.id
     return true
+end
+
+function erase_piece!(occupancy_matrix::Array{Cell,3},
+                      position::NTuple{3,Int}, dims::NTuple{3,Int})
+    x, y, z = position
+    dx, dy, dz = dims
+    x2 = x + dx - 1
+    y2 = y + dy - 1
+    z2 = z + dz - 1
+    @inbounds for xi in x:x2, yi in y:y2, zi in z:z2
+        occupancy_matrix[xi, yi, zi] = Cell(0)
+    end
 end
 
 function find_lowest_available_position(occupancy_matrix::Array{T, 3}) where T
@@ -51,42 +69,40 @@ function find_lowest_available_position(occupancy_matrix::Array{T, 3}) where T
     return nothing  # Return `nothing` if no available position is found
 end
 
-function is_it_fillable(occupancy_matrix::Array{T, 3}, available_pieces::Vector{Piece}, placed_pieces::Vector{PlacedPiece}) where T
-    # Check if the current occupancy matrix can still be filled
-    # Placeholder implementation: always return true for now
-    next_position = find_lowest_available_position(occupancy_matrix)
-    if next_position === nothing
-        return true  # No available position left
-    end
+function is_it_fillable(A::Array{Cell,3}, pieces::Vector{Piece}, placed::Vector{PlacedPiece})
+    used = falses(length(pieces))                 # mark used pieces
+    # Try larger pieces first (reduces branching)
+    order = sortperm(pieces; by = p -> -(p.x*p.y*p.z))
+    # Precompute unique rotations (avoid duplicate permutations when dims have equal sides)
+    rotations = [(1, 2, 3), (1, 3, 2), (2, 1, 3), (2, 3, 1), (3, 1, 2), (3, 2, 1)]
+    return search!(A, pieces, rotations, used, order, placed)
+end
 
-    for i in eachindex(available_pieces)
-        piece = popat!(available_pieces, i)
-        for rotation in [(1, 2, 3), (1, 3, 2), (2, 1, 3), (2, 3, 1), (3, 1, 2), (3, 2, 1)]
-            if place_piece!(occupancy_matrix, piece, next_position, rotation)
-                push!(placed_pieces, PlacedPiece(piece, next_position, rotation))
-                if is_it_fillable(occupancy_matrix, available_pieces, placed_pieces)
+function search!(occupancy_matrix::Array{Cell,3}, pieces, rotations, used::BitVector,
+                 order::Vector{Int}, placed::Vector{PlacedPiece})::Bool
+    pos = find_lowest_available_position(occupancy_matrix)
+    pos === nothing && return true
+    for idx in order
+        if used[idx]; continue; end
+        piece = pieces[idx]
+        for rd in rotations  # rd.dims::NTuple{3,Int}, rd.rot::NTuple{3,Int}
+            if place_piece!(occupancy_matrix, piece, pos, rd)
+                push!(placed, PlacedPiece(piece, pos, rd))
+                used[idx] = true
+                if search!(occupancy_matrix, pieces, rotations, used, order, placed)
                     return true
                 end
-                # Backtrack
-                pop!(placed_pieces)
-                x, y, z = next_position
-                sx, sy, sz = rotation
-                piece_dims = (piece.x, piece.y, piece.z)
-                permuted_dims = (piece_dims[sx], piece_dims[sy], piece_dims[sz])
-                range_x = x:(x + permuted_dims[1] - 1)
-                range_y = y:(y + permuted_dims[2] - 1)
-                range_z = z:(z + permuted_dims[3] - 1)
-                occupancy_matrix[range_x, range_y, range_z] .= 0
+                used[idx] = false
+                pop!(placed)
+                erase_piece!(occupancy_matrix, pos, rd)
             end
         end
-        # Reinsert the piece for backtracking
-        push!(available_pieces, piece)
     end
     return false
 end
 
 
-placed_pieces::Vector{PlacedPiece} = []
+placed_pieces = PlacedPiece[]
 i=0
 include("space_physics_cube.jl")
 
@@ -96,7 +112,13 @@ end
 
 println("Total volume of available pieces: ", total_volume(available_pieces))
 
-occupancy_matrix = zeros(5, 5, 5)
+# Try to place a 1x1x1 in the middle
+
+occupancy_matrix = fill(Cell(0), 5, 5, 5)
+#piece = popat!(available_pieces, 25)
+#push!(placed_pieces, PlacedPiece(piece, (4, 4, 4), (1, 2, 3)))
+#place_piece!(occupancy_matrix, available_pieces[25], (4, 4, 4), (1, 2, 3))
+
 if is_it_fillable(occupancy_matrix, available_pieces, placed_pieces)
     println("The cube can be completely filled with the given pieces.")
     println(occupancy_matrix)
