@@ -1,33 +1,17 @@
-available_pieces::Vector{Piece} = []
+available_pieces::Vector{PieceWithCount} = []
+placements::Vector{Vector{Tuple{Tuple{Int, Int, Int}, Tuple{Int, Int, Int}}}} = []
 
-for j in 1:6
-    global i
-    push!(available_pieces, Piece(1, 3, 6, i))
-    i += 1
-end
+push!(available_pieces, PieceWithCount(Piece(1, 3, 6, 1), 6))
+push!(available_pieces, PieceWithCount(Piece(1, 3, 4, 2), 6))
+push!(available_pieces, PieceWithCount(Piece(1, 2, 5, 3), 6))
+push!(available_pieces, PieceWithCount(Piece(2, 2, 4, 4), 6))
+push!(available_pieces, PieceWithCount(Piece(1, 1, 1, 5), 7))
 
-for j in 1:6
-    global i
-    push!(available_pieces, Piece(1, 3, 4, i))
-    i += 1
-end
-
-for j in 1:6
-    global i
-    push!(available_pieces, Piece(1, 2, 5, i))
-    i += 1
-end
-
-for j in 1:6
-    global i
-    push!(available_pieces, Piece(2, 2, 4, i))
-    i += 1
-end
-
-for j in 1:7
-    global i
-    push!(available_pieces, Piece(1, 1, 1, i))
-    i += 1
-end
+not_placed = ((0, 0, 0), (0, 0, 0))
+push!(placements, fill(not_placed, 6))
+push!(placements, fill(not_placed, 6))
+push!(placements, fill(not_placed, 6))
+push!(placements, fill(not_placed, 6))
+push!(placements, fill(not_placed, 7))
 
 export available_pieces
